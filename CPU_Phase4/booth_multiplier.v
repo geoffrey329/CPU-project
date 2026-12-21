@@ -1,100 +1,96 @@
-module booth_multiplier #(parameter WIDTH) (
-	input [WIDTH-1:0] multiplicand,
-	input [WIDTH-1:0] multiplier,
-	output [2*WIDTH-1:0] product			
+// Signed 32x32 multiplier: bit-pair recoding, carry-save tree, 64-bit CLA.
+// Pipelined so no clock period has to cover the whole tree. Pulse start with the
+// operands valid; done is high for one cycle, 4 cycles later, with product valid.
+module booth_multiplier (
+	input clk, clr, start,
+	input [31:0] multiplicand,
+	input [31:0] multiplier,
+	output reg [63:0] product,
+	output done
+);
+	// Stage 1: operand registers
+	reg [31:0] m_reg, q_reg;
+	reg [3:0] valid;
+	initial valid = 4'b0;
+	always @(posedge clk) begin
+		valid <= clr ? 4'b0 : {valid[2:0], start};
+		if (start) begin
+			m_reg <= multiplicand;
+			q_reg <= multiplier;
+		end
+	end
+	assign done = valid[3];
+
+	// Partial product i is worth 4^i, so it is shifted left by 2*i.
+	wire [32:0] q_ext = {q_reg, 1'b0};
+	wire [63:0] pp [0:15];
+	genvar i;
+	generate
+		for (i = 0; i < 16; i = i + 1) begin: partial_products
+			wire [33:0] raw;
+			bit_pair_recoding recode (q_ext[2*i +: 3], m_reg, raw);
+			assign pp[i] = {{30{raw[33]}}, raw} << (2*i);
+		end
+	endgenerate
+
+	// Level 0: 16 terms
+	wire [63:0] s0_0, c0_0;
+	carry_save_adder #(64) CSA_0_0 (pp[0], pp[1], pp[2], s0_0, c0_0);
+	wire [63:0] s0_1, c0_1;
+	carry_save_adder #(64) CSA_0_1 (pp[3], pp[4], pp[5], s0_1, c0_1);
+	wire [63:0] s0_2, c0_2;
+	carry_save_adder #(64) CSA_0_2 (pp[6], pp[7], pp[8], s0_2, c0_2);
+	wire [63:0] s0_3, c0_3;
+	carry_save_adder #(64) CSA_0_3 (pp[9], pp[10], pp[11], s0_3, c0_3);
+	wire [63:0] s0_4, c0_4;
+	carry_save_adder #(64) CSA_0_4 (pp[12], pp[13], pp[14], s0_4, c0_4);
+	// Level 1: 11 terms
+	wire [63:0] s1_0, c1_0;
+	carry_save_adder #(64) CSA_1_0 (s0_0, c0_0, s0_1, s1_0, c1_0);
+	wire [63:0] s1_1, c1_1;
+	carry_save_adder #(64) CSA_1_1 (c0_1, s0_2, c0_2, s1_1, c1_1);
+	wire [63:0] s1_2, c1_2;
+	carry_save_adder #(64) CSA_1_2 (s0_3, c0_3, s0_4, s1_2, c1_2);
+	// Level 2: 8 terms
+	wire [63:0] s2_0, c2_0;
+	carry_save_adder #(64) CSA_2_0 (s1_0, c1_0, s1_1, s2_0, c2_0);
+	wire [63:0] s2_1, c2_1;
+	carry_save_adder #(64) CSA_2_1 (c1_1, s1_2, c1_2, s2_1, c2_1);
+
+	// Stage 2: registers halfway down the tree
+	reg [63:0] r0, r1, r2, r3, r4, r5;
+	always @(posedge clk) begin
+		r0 <= s2_0;
+		r1 <= c2_0;
+		r2 <= s2_1;
+		r3 <= c2_1;
+		r4 <= c0_4;
+		r5 <= pp[15];
+	end
+
+	// Level 3: 6 terms
+	wire [63:0] s3_0, c3_0;
+	carry_save_adder #(64) CSA_3_0 (r0, r1, r2, s3_0, c3_0);
+	wire [63:0] s3_1, c3_1;
+	carry_save_adder #(64) CSA_3_1 (r3, r4, r5, s3_1, c3_1);
+	// Level 4: 4 terms
+	wire [63:0] s4_0, c4_0;
+	carry_save_adder #(64) CSA_4_0 (s3_0, c3_0, s3_1, s4_0, c4_0);
+	// Level 5: 3 terms
+	wire [63:0] s5_0, c5_0;
+	carry_save_adder #(64) CSA_5_0 (s4_0, c4_0, c3_1, s5_0, c5_0);
+
+	// Stage 3: registers before the final carry-propagating addition
+	reg [63:0] sum_reg, carry_reg;
+	always @(posedge clk) begin
+		sum_reg <= s5_0;
+		carry_reg <= c5_0;
+	end
+	wire [63:0] final_sum;
+	CLA #(.WIDTH(64)) final_adder (
+		.registerA(sum_reg), .registerB(carry_reg), .carryIn(1'b0), .result(final_sum), .carry_out()
 	);
-	//Implementing bit pair recoding along with carry save addition in a tree configuration. 16 bit recoded mulitplier => 5 stages CSA plus one stage CLA
-	
-	//extend the muliplier to 
-	
-	wire [31:0] pp0;
-	wire [31:0] pp1;
-	wire [31:0] pp2;
-	wire [31:0] pp3;
-	wire [31:0] pp4;
-	wire [31:0] pp5;
-	wire [31:0] pp6;
-	wire [31:0] pp7;
-	wire [31:0] pp8;
-	wire [31:0] pp9;
-	wire [31:0] pp10;
-	wire [31:0] pp11;
-	wire [31:0] pp12;
-	wire [31:0] pp13;
-	wire [31:0] pp14;
-	wire [31:0] pp15;
-	wire [63:0] intermediate_product;
-	
-	//Create all partial products.
-	bit_pair_recoding partial_product_0 ({multiplier[1:0], 1'b0}, multiplicand, pp0); //Here conatonate the invisible 0 to the right of bit 0. To get bit recoding
-	bit_pair_recoding partial_product_1 (multiplier[3:1], multiplicand, pp1);
-	bit_pair_recoding partial_product_2 (multiplier[5:3], multiplicand, pp2);
-	bit_pair_recoding partial_product_3 (multiplier[7:5], multiplicand, pp3);
-	bit_pair_recoding partial_product_4 (multiplier[9:7], multiplicand, pp4);
-	bit_pair_recoding partial_product_5 (multiplier[11:9], multiplicand, pp5);
-	bit_pair_recoding partial_product_6 (multiplier[13:11], multiplicand, pp6);
-	bit_pair_recoding partial_product_7 (multiplier[15:13], multiplicand, pp7);
-	bit_pair_recoding partial_product_8 (multiplier[17:15], multiplicand, pp8);
-	bit_pair_recoding partial_product_9 (multiplier[19:17], multiplicand, pp9);
-	bit_pair_recoding partial_product_10 (multiplier[21:19], multiplicand, pp10);
-	bit_pair_recoding partial_product_11 (multiplier[23:21], multiplicand, pp11);
-	bit_pair_recoding partial_product_12 (multiplier[25:23], multiplicand, pp12);
-	bit_pair_recoding partial_product_13 (multiplier[27:25], multiplicand, pp13);
-	bit_pair_recoding partial_product_14 (multiplier[29:27], multiplicand, pp14);
-	bit_pair_recoding partial_product_15 (multiplier[31:29], multiplicand, pp15);
-	
-	//level # 0
-	wire [63:0] sum_0_0, carry_0_0;
-   wire [63:0] sum_0_1, carry_0_1;
-   wire [63:0] sum_0_2, carry_0_2;
-   wire [63:0] sum_0_3, carry_0_3;
-   wire [63:0] sum_0_4, carry_0_4;
-	
-	carry_save_adder #(.WIDTH(64)) CSA_0_0 (.ppA({{32{pp0[31]}}, pp0}), .ppB({{30{pp1[31]}}, pp1, 2'b0}), .ppC({{28{pp2[31]}}, pp2, 4'b0}), .sum(sum_0_0), .carry(carry_0_0)); // Add correct sign extension to each term
-	carry_save_adder #(.WIDTH(64)) CSA_0_1 (.ppA({{26{pp3[31]}}, pp3, 6'b0}), .ppB({{24{pp4[31]}}, pp4, 8'b0}), .ppC({{22{pp5[31]}}, pp5,10'b0}), .sum(sum_0_1), .carry(carry_0_1)); // Each PP requires 2 less than the one before, add 2 more zeros to the end
-	carry_save_adder #(.WIDTH(64)) CSA_0_2 (.ppA({{20{pp6[31]}}, pp6, 12'b0}), .ppB({{18{pp7[31]}}, pp7, 14'b0}), .ppC({{16{pp8[31]}}, pp8,16'b0}), .sum(sum_0_2), .carry(carry_0_2));
-	carry_save_adder #(.WIDTH(64)) CSA_0_3 (.ppA({{14{pp9[31]}}, pp9, 18'b0}), .ppB({{12{pp10[31]}}, pp10, 20'b0}), .ppC({{10{pp11[31]}}, pp11, 22'b0}), .sum(sum_0_3), .carry(carry_0_3));
-	carry_save_adder #(.WIDTH(64)) CSA_0_4 (.ppA({{8{pp12[31]}}, pp12, 24'b0}), .ppB({{6{pp13[31]}}, pp13, 26'b0}), .ppC({{4{pp14[31]}}, pp14, 28'b0}), .sum(sum_0_4), .carry(carry_0_4));
 
-	
-	//level # 1
-	wire [63:0] sum_1_0, carry_1_0;
-    	wire [63:0] sum_1_1, carry_1_1;
-    	wire [63:0] sum_1_2, carry_1_2;
-    	
-	carry_save_adder #(.WIDTH(64)) CSA_1_0 (.ppA(sum_0_0),.ppB({carry_0_0[62:0],1'b0}),.ppC(sum_0_1),.sum(sum_1_0),.carry(carry_1_0)); //Make sure that the carry's have an offset of 1, shifted to the left by 1.
-	carry_save_adder #(.WIDTH(64)) CSA_1_1 (.ppA({carry_0_1[62:0],1'b0}),.ppB(sum_0_2),.ppC({carry_0_2[62:0],1'b0}),.sum(sum_1_1),.carry(carry_1_1));
-	carry_save_adder #(.WIDTH(64)) CSA_1_2 (.ppA(sum_0_3),.ppB({carry_0_3[62:0],1'b0}),.ppC(sum_0_4),.sum(sum_1_2),.carry(carry_1_2));
-	
-	//level # 2
-	wire [63:0] sum_2_0, carry_2_0;
-    	wire [63:0] sum_2_1, carry_2_1;
-	
-	carry_save_adder #(.WIDTH(64)) CSA_2_0 (.ppA(sum_1_0),.ppB({carry_1_0[62:0],1'b0}),.ppC(sum_1_1),.sum(sum_2_0),.carry(carry_2_0));
-	carry_save_adder #(.WIDTH(64)) CSA_2_1 (.ppA({carry_1_1[62:0],1'b0}),.ppB(sum_1_2),.ppC({carry_1_2[62:0],1'b0}),.sum(sum_2_1),.carry(carry_2_1));
-	
-	//level # 3
-	wire [63:0] sum_3_0, carry_3_0;
-    	wire [63:0] sum_3_1, carry_3_1;
-
-	carry_save_adder #(.WIDTH(64)) CSA_3_0 (.ppA(sum_2_0),.ppB({carry_2_0[62:0],1'b0}),.ppC(sum_2_1),.sum(sum_3_0),.carry(carry_3_0));
-	carry_save_adder #(.WIDTH(64)) CSA_3_1 (.ppA({carry_2_1[62:0],1'b0}),.ppB({carry_0_4[62:0],1'b0}),.ppC({pp15,32'b0}),.sum(sum_3_1),.carry(carry_3_1));
-	
-	//level # 4
-	wire [63:0] sum_4_0, carry_4_0;
-	
-	carry_save_adder #(.WIDTH(64)) CSA_4_0 (.ppA(sum_3_0),.ppB({carry_3_0[62:0],1'b0}),.ppC(sum_3_1),.sum(sum_4_0),.carry(carry_4_0));
-	
-	//level # 5
-	wire [63:0] sum_5_0, carry_5_0;
-	
-	carry_save_adder #(.WIDTH(64)) CSA_5_0 (.ppA(sum_4_0),.ppB({carry_4_0[62:0],1'b0}),.ppC({carry_3_1[62:0],1'b0}),.sum(sum_5_0),.carry(carry_5_0));
-	
-	//level # 6
-	//implement 64 bit carry lookaged adder to add two together. 
-	
-	CLA_64 carry_adder (.A(sum_5_0), .B({carry_5_0[62:0],1'b0}), .carry_in(1'b0), .result(intermediate_product), .carry_out());
-		
-	assign product = intermediate_product;
+	// Stage 4: result register
+	always @(posedge clk) product <= final_sum;
 endmodule
-

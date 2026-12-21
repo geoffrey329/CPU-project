@@ -1,11 +1,11 @@
 module Decoder4to16(
     input [3:0] sel,
-    output reg [15:0] out
+    output [15:0] out
 );
-    integer i;
-	 
-    always @(*) begin
-		  out = 16'b0;
-        out[sel] = 1'b1;
-    end
+    genvar i;
+    generate
+        for (i = 0; i < 16; i = i + 1) begin: line
+            assign out[i] = (sel == i);
+        end
+    endgenerate
 endmodule

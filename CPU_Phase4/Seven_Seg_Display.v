@@ -3,7 +3,7 @@ module Seven_Seg_Display (
 	input clk,
 	input [3:0] data
 );
-	always @(negedge clk) begin
+	always @(posedge clk) begin
 		case (data[3:0])
 			4'b0000: outputt <= 8'b11000000;
 			4'b0001: outputt <= 8'b11111001;

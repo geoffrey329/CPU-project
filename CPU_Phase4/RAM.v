@@ -1,7 +1,6 @@
 module RAM(
 	input clk,
 	input write_enable,
-	input read_enable,
 	input [8:0] address,
 	input [31:0]data_in,
 	output reg [31:0] data_out
@@ -94,12 +93,12 @@ initial begin
 		ram_block[188] = 32'hAC000000;  // jr    R8
 		end
  
+//Read data is registered: it is valid one clock after the address.
 always @(posedge clk) begin
  
 	if(write_enable)
 		ram_block[address] <= data_in;
-	else if(read_enable)
-		data_out = ram_block[address];
+	data_out <= ram_block[address];
 end
  
 endmodule

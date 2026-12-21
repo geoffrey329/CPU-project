@@ -5,7 +5,7 @@ module MAR(
 );
  
  
-always @ (negedge clk) begin
+always @ (posedge clk) begin
  
 	if(clr)begin
 		data_out <= 9'b0;

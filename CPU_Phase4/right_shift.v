@@ -1,25 +1,21 @@
-module right_shift #(parameter WIDTH, parameter SHIFT) (
-	input wire [WIDTH-1:0] in,
-	input wire [SHIFT:0] shift_amount,//possibility for 32 bits, so require 32 shift values. 5 only gets to 31
-	input wire [3:0]mode,//0001=Logical,0010=arithmetic, 1000 =rotate right
-	output reg [WIDTH-1:0] out
-	//output wire fall_off //add reg?
-	);
-	
-	integer i;
-	reg [WIDTH-1:0] temp;
+// Shifts of 32 or more give all zeros (or all sign bits); rotates wrap modulo 32.
+module right_shift (
+	input wire [31:0] in,
+	input wire [31:0] shift_amount,
+	input wire [3:0] mode, // 0001 logical, 0010 arithmetic, 1000 rotate right
+	output reg [31:0] out
+);
+	wire too_far = |shift_amount[31:5];
+	wire [4:0] n = shift_amount[4:0];
+	wire signed [31:0] arith = $signed(in) >>> (too_far ? 5'd31 : n);
+	wire [63:0] rotated = {in, in} >> n;
 
 	always @(*) begin
-		temp = in;
-		
-		for(i=0;i<shift_amount;i=i+1) begin
-			case (mode)
-				4'b0001:temp = {1'b0, temp[WIDTH-1:1]};
-				4'b0010: temp = {temp[WIDTH-1], temp[WIDTH-1:1]};
-				4'b1000: temp = {temp[0], temp[WIDTH-1:1]};
-				default: temp = temp; //Throw an error return same thing
-			endcase
-		end
-		out = temp;
+		case (mode)
+			4'b0001: out = too_far ? 32'b0 : in >> n;
+			4'b0010: out = arith;
+			4'b1000: out = rotated[31:0];
+			default: out = in;
+		endcase
 	end
 endmodule

@@ -13,7 +13,6 @@ input HI_select,
 input LO_select,
 input ZHI_select,
 input ZLO_select,
-input IR_select,
 
 	//Writing data to register from the bus (select)
 input PC_select_write,
@@ -27,6 +26,7 @@ input ZHI_select_write,
 input ZLO_select_write,
 input IR_select_write,
 input RY_select_write,
+input RB_select_write,
 
 	//Enable signal to allow data to be written to the Register File (select)
 //input RF_enable,
@@ -49,11 +49,17 @@ input ROL_select,
 input NEG_select,
 input NOT_select,
 
+	//MUL and DIV take several cycles: start is a one-cycle pulse, done marks the result
+input ALU_start,
+output ALU_done,
+
 
 //PC
 
 	//Control of incrementing PC (select)
 input INCPC_select,
+	//Add the immediate to PC when the branch condition is true (select)
+input branch_select,
 
 
 //DATA INPUTS AND OUTPUTS
@@ -82,9 +88,6 @@ input immediate_select,
 output wire [31:0] IR_out,
 //selectEncode 
 
-	//C sign extend signal to put on the bus (select)
-input c_sign_select,
-
 	//selectEncode logic (select)
 input Gra,
 input Grb,
@@ -93,20 +96,13 @@ input Rin,
 input Rout,
 input BAout,
 
-//RAM
-input RAM_write,
-input RAM_read,
 //Conff
-input CON_enable,
-output CON_FF
+input CON_enable
 );
 
 //INTERNAL WIRES
 
 	//WIRES FOR selectEncode MODULE
-
-		//Select and Encode internal wire back to the bus (data)
-wire [31:0] selectEncode_bus;
 
 		//Interal wires for Register File to place data on the bus (select)
 wire R0_select, R1_select, R2_select, R3_select, R4_select, R5_select, R6_select, R7_select, R8_select;
@@ -119,14 +115,11 @@ wire [31:0] R8_bus, R9_bus, R10_bus, R11_bus, R12_bus, R13_bus, R14_bus, R15_bus
 wire R0_write, R1_write, R2_write, R3_write, R4_write, R5_write, R6_write, R7_write;
 wire R8_write, R9_write, R10_write, R11_write, R12_write, R13_write, R14_write, R15_write;
 
-		//Interal wires for register file selecting what register to write to (address)
-wire [3:0] RF_write;
-
 
 	//WIRES FOR ALU MODULE
 	
 		//Data wires as inputs to ALU (data)
-wire [31:0] bus_RY, RY_ALU_A, Mux_ALU_B;
+wire [31:0] RY_ALU_A, Mux_ALU_B, RB_ALU_B;
 
 		//Data wires as outputs from ALU (data)
 wire [31:0] ALU_C_ZHI, ALU_C_ZLO;
@@ -135,36 +128,23 @@ wire ALU_carry;
 
 
 	//WIRES FOR REGISTER OUTPUTS (data)
-wire [31:0] PC_bus, MDR_out, HI_bus, LO_bus, ZHI_bus, ZLO_bus, IR_bus, InPort_bus;
+wire [31:0] PC_bus, HI_bus, LO_bus, ZHI_bus, ZLO_bus, IR_bus, InPort_bus;
 
 
 	//WIRE FROM BUS TO OTHER MODULES (data)
 wire [31:0] bus_out;
 
-	//WIRES FOR RAM MODULE
-	
-		//RAM data out
-
-
-
 //IMMEDIATE BEHAVIORAL
 wire [31:0] immediate_data;
 
 	//2-1 Multiplexing immediate data and bus data
-	
-reg [31:0] temp_b;
-always @(*) begin
-	temp_b = 32'b0;
-	temp_b = (immediate_select == 1'b1) ? immediate_data : bus_out;
-end
-assign Mux_ALU_B = temp_b;
+assign Mux_ALU_B = immediate_select ? immediate_data : bus_out;
 
 
 //BAout on R0, send out 0's if R0 is high.
 
 //CONFF
 wire CONFF_result;
-assign CON_FF = CONFF_result;
 //Control unit
 assign IR_out = IR_bus;
 //MODULES
@@ -181,8 +161,8 @@ clk, clr, BAout, bus_out, R0_write, R1_write, R2_write, R3_write, R4_write, R5_w
 
 Program_Counter PC(
 
-.clock(clk), .clear(clr), .INCPC(INCPC_select), .PCSel(PC_select_write), 
-.PC_in(bus_out), .PC(PC_bus),.immediate(immediate_data),.Conff_result(CONFF_result)
+.clock(clk), .clear(clr), .INCPC(INCPC_select), .branch(branch_select & CONFF_result), .PCSel(PC_select_write), 
+.PC_in(bus_out), .immediate(immediate_data), .PC(PC_bus)
 
 );
 
@@ -216,14 +196,12 @@ register LO(clk, clr, LO_select_write, bus_out, LO_bus);
 register ZHI(clk, clr, ZHI_select_write, ALU_C_ZHI, ZHI_bus);
 register ZLO(clk, clr, ZLO_select_write, ALU_C_ZLO, ZLO_bus);
 register RY(clk, clr, RY_select_write, bus_out, RY_ALU_A);
+register RB(clk, clr, RB_select_write, Mux_ALU_B, RB_ALU_B);
 register IR(clk, clr, IR_select_write, bus_out, IR_bus);
 
 
 	//BUS
 bus bus(
-
-.clk(clk),
-.clr(clr),
 
 .R0_mux(R0_bus),
 .R1_mux(R1_bus),
@@ -260,13 +238,12 @@ bus bus(
 .R15_select(R15_select),
 
 .PC_mux(PC_bus), 
-.MDR_mux(RAM_data_MDR), 
+.MDR_mux(MDR_data_RAM), 
 .InPort_mux(InPort_bus), 
 .HI_mux(HI_bus), 
 .LO_mux(LO_bus), 
 .ZHI_mux(ZHI_bus), 
 .ZLO_mux(ZLO_bus),
-.IR_mux(IR_bus),
 
 .PC_select(PC_select),
 .MDR_select(MDR_select), 
@@ -275,10 +252,6 @@ bus bus(
 .LO_select(LO_select), 
 .ZHI_select(ZHI_select), 
 .ZLO_select(ZLO_select), 
-.IR_select(IR_select),
-
-.selectEncode_mux(selectEncode_bus),
-.c_sign_select(c_sign_select),
 
 .Bus_Mux_out(bus_out)
 
@@ -313,10 +286,12 @@ select_and_encode selectEncode(
 );
 
 	//ALU
-ALU #(.WIDTH(32))alu_datapath (
+ALU alu_datapath (
+
+.clk(clk), .clr(clr), .start(ALU_start), .done(ALU_done),
 
 .registerA(RY_ALU_A),
-.registerB(Mux_ALU_B),
+.registerB(RB_ALU_B),
 
 .ALU_instruc({
    NOT_select, NEG_select, ROL_select, ROR_select, SHL_select, SHRA_select, SHR_select, DIV_select, 
@@ -331,10 +306,12 @@ ALU #(.WIDTH(32))alu_datapath (
 
  //CONFF block
 CON_FF_Logic CONFF(
+.clk(clk),
+.clr(clr),
 .bus(bus_out),
 .ir(IR_bus),
 .CONin(CON_enable),
-.Q(CONFF_result)//May need to change this, trying to get PC to incrament by correct amount when high.
+.Q(CONFF_result)
 );
 endmodule
 

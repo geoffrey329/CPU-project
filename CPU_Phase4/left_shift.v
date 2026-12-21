@@ -1,18 +1,11 @@
-module left_shift #(parameter WIDTH, parameter SHIFT) (
-	input wire [WIDTH-1:0] in,
-	input wire [SHIFT:0] shift_amount,
-	input wire mode,
-	output reg [WIDTH-1:0] out
-	);
-	integer i;
-	reg [WIDTH-1:0] temp; 
-	
-	always @(*) begin
-		temp = in;
-		
-		for(i=0;i<shift_amount;i=i+1) begin
-			temp = mode ?  {temp[WIDTH-2:0],1'b0} : {temp[WIDTH-2:0],temp[WIDTH-1]}; //1 imples SHL, 0 implies ROL
-		end
-		out = temp;
-	end
+// Shifts of 32 or more give zero; rotates wrap modulo 32.
+module left_shift (
+	input wire [31:0] in,
+	input wire [31:0] shift_amount,
+	input wire mode, // 1 implies SHL, 0 implies ROL
+	output wire [31:0] out
+);
+	wire [4:0] n = shift_amount[4:0];
+	wire [63:0] rotated = {in, in} << n;
+	assign out = !mode ? rotated[63:32] : (|shift_amount[31:5]) ? 32'b0 : in << n;
 endmodule

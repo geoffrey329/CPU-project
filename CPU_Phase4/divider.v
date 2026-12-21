@@ -1,44 +1,46 @@
+// Signed 32-bit restoring divider, one quotient bit per clock.
+// Pulse start with the operands valid; done is high for one cycle, 33 cycles later.
+// Truncates toward zero and the remainder takes the dividend's sign.
+// Divide by zero gives quotient 0 and remainder 0, as before.
 module divider (
-    input [31:0] dividend,   // 32-bit dividend
-    input [31:0] divisor,    // 32-bit divisor
-    output reg [31:0] quotient,  // 32-bit quotient
-    output reg [31:0] remainder  // 32-bit remainder
+	input clk, clr, start,
+	input [31:0] dividend,
+	input [31:0] divisor,
+	output [31:0] quotient,
+	output [31:0] remainder,
+	output reg done
 );
+	reg [31:0] rem, quo, div;
+	reg [5:0] count;
+	reg neg_q, neg_r, by_zero;
+	initial begin
+		count = 6'd0;
+		done = 1'b0;
+	end
 
-    reg [31:0] dividend_reg;  // Register to store the dividend
-    reg [31:0] divisor_reg;   // Register to store the divisor
-    integer i;                // Loop counter for the 32 iterations
+	wire [32:0] shifted = {rem, quo[31]};
+	wire [32:0] diff = shifted - {1'b0, div};
 
-    always @(*) begin
-        // Default assignments to avoid latches
-        dividend_reg = 32'b0;
-        divisor_reg = 32'b0;
-        i = 0;
-        quotient = 32'b0;
-        remainder = 32'b0;
+	always @(posedge clk) begin
+		done <= 1'b0;
+		if (clr) begin
+			count <= 6'd0;
+		end else if (start) begin
+			rem   <= 32'b0;
+			quo   <= dividend[31] ? -dividend : dividend;
+			div   <= divisor[31] ? -divisor : divisor;
+			neg_q <= dividend[31] ^ divisor[31];
+			neg_r <= dividend[31];
+			by_zero <= (divisor == 32'b0);
+			count <= 6'd32;
+		end else if (count != 6'd0) begin
+			rem   <= diff[32] ? shifted[31:0] : diff[31:0];
+			quo   <= {quo[30:0], ~diff[32]};
+			count <= count - 6'd1;
+			done  <= (count == 6'd1);
+		end
+	end
 
-        if (divisor != 0) begin
-            dividend_reg = dividend;  // Load dividend
-            divisor_reg = divisor;   // Load divisor
-
-            // Loop for 32 iterations to perform the division
-            for (i = 31; i >= 0; i = i - 1) begin
-                // Shift the remainder left by 1 (equivalent to multiplying by 2)
-                remainder = remainder << 1;
-                // Insert the next bit of the dividend into the remainder
-                remainder[0] = dividend_reg[31];
-                dividend_reg = dividend_reg << 1;  // Shift dividend left by 1
-
-                // Subtract the divisor from the remainder
-                if (remainder >= divisor_reg) begin
-                    remainder = remainder - divisor_reg; // Restore remainder
-                    quotient[i] = 1;  // Set the quotient bit to 1
-                end else begin
-                    quotient[i] = 0;  // Set the quotient bit to 0
-                end
-            end
-        end
-        // If divisor == 0, quotient and remainder remain 0 (already set)
-    end
-
+	assign quotient  = by_zero ? 32'b0 : neg_q ? -quo : quo;
+	assign remainder = by_zero ? 32'b0 : neg_r ? -rem : rem;
 endmodule

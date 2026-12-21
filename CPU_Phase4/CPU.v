@@ -1,49 +1,49 @@
 module CPU(
 
-input clk, reset, stop, //add stop.
+input clk,
+input reset, // active high, synchronous: drive it from a synchronised signal
+input stop,  // active high: halt before the next instruction
 
 input [31:0] IO_data_in,
-output [31:0] IO_data_out 
+output [31:0] IO_data_out,
+output Run   // low once halted
 
 );
-// Weird inputs
 wire control_clear;
-wire Run;
 //Datapath RAM connection
 wire [8:0] MAR_address_wire;
 wire RAM_write_wire;
-wire RAM_read_wire;
 wire [31:0] MDR_d_RAM;
 wire [31:0] RAM_data_MDR;
 //Datapath Control Unit
 	//select values
-wire PC_select_wire, MDR_select_wire, InPort_select_wire,HI_select_wire,LO_select_wire,ZHI_select_wire,ZLO_select_wire,IR_select_wire;
+wire PC_select_wire, MDR_select_wire, InPort_select_wire,HI_select_wire,LO_select_wire,ZHI_select_wire,ZLO_select_wire;
 	//select write values
 wire PC_select_write_wire,MDR_select_write_wire,MAR_select_write_wire,InPort_select_write_wire,OutPort_select_write_wire,HI_select_write_wire,LO_select_write_wire;
-wire ZHI_select_write_wire,ZLO_select_write_wire,IR_select_write_wire,RY_select_write_wire;
+wire ZHI_select_write_wire,ZLO_select_write_wire,IR_select_write_wire,RY_select_write_wire,RB_select_write_wire;
 	//Alu operations
 wire AND_select_wire,OR_select_wire,ADD_select_wire,SUB_select_wire,MUL_select_wire,DIV_select_wire,SHR_select_wire,SHRA_select_wire,SHL_select_wire,ROR_select_wire;
 wire ROL_select_wire,NEG_select_wire,NOT_select_wire;
 	//PC operations
-wire INCPC_select_wire;
+wire INCPC_select_wire, branch_select_wire;
+	//Multi-cycle MUL and DIV
+wire ALU_start_wire, ALU_done_wire;
 	//Datapath read/write
 wire MDR_read_wire;
 	//Immediate
-wire immediate_select_wire,c_sign_select_wire;
+wire immediate_select_wire;
 	//IR
 wire [31:0] IR_wire;
 	//Select and encode
 wire Gra_wire,Grb_wire,Grc_wire,Rin_wire,Rout_wire,BAout_wire;
 	//Conff
 wire CON_enable_wire;
-wire CON_result;
 
 RAM RAM(
 	
 	.clk(clk),
 	
 	.write_enable(RAM_write_wire),
-	.read_enable(RAM_read_wire),
 	.address(MAR_address_wire),
 	
 	.data_in(MDR_d_RAM),
@@ -51,7 +51,7 @@ RAM RAM(
 
 );
 
-datapath datapath (//add run to datapath.
+datapath datapath (
 
     .clk(clk), 
     .clr(control_clear), 
@@ -63,7 +63,6 @@ datapath datapath (//add run to datapath.
     .LO_select(LO_select_wire), 
     .ZHI_select(ZHI_select_wire), 
     .ZLO_select(ZLO_select_wire), 
-    .IR_select(IR_select_wire), 
 	 
     .PC_select_write(PC_select_write_wire), 
     .MDR_select_write(MDR_select_write_wire), 
@@ -76,8 +75,7 @@ datapath datapath (//add run to datapath.
     .ZLO_select_write(ZLO_select_write_wire), 
     .IR_select_write(IR_select_write_wire), 
 	 .RY_select_write(RY_select_write_wire), 
-	 
-    //.RF_enable(RF_enable), 
+	 .RB_select_write(RB_select_write_wire), 
 	 
     .AND_select(AND_select_wire), 
     .OR_select(OR_select_wire), 
@@ -93,7 +91,11 @@ datapath datapath (//add run to datapath.
     .NEG_select(NEG_select_wire), 
     .NOT_select(NOT_select_wire), 
 	 
+	 .ALU_start(ALU_start_wire),
+	 .ALU_done(ALU_done_wire),
+	 
 	 .INCPC_select(INCPC_select_wire),
+	 .branch_select(branch_select_wire),
 
     .MDR_data_RAM(MDR_d_RAM), 
 	 .RAM_data_MDR(RAM_data_MDR),
@@ -110,7 +112,6 @@ datapath datapath (//add run to datapath.
 	 .immediate_select(immediate_select_wire),
 	 
 	 .IR_out(IR_wire),
-	 .c_sign_select(c_sign_select_wire),
 	 .Gra(Gra_wire),
 	 .Grb(Grb_wire),
 	 .Grc(Grc_wire),
@@ -118,10 +119,7 @@ datapath datapath (//add run to datapath.
 	 .Rout(Rout_wire),
 	 .BAout(BAout_wire),
 	 
-	 .RAM_write(RAM_write_wire),
-	 .RAM_read(RAM_read_wire),
-	 .CON_enable(CON_enable_wire),
-	 .CON_FF(CON_result)
+	 .CON_enable(CON_enable_wire)
 );
 //Control Unit
 Control_Unit Control_Unit(
@@ -133,7 +131,6 @@ Control_Unit Control_Unit(
 	
 	.clear(control_clear),
 	.Run(Run),
-	.CON_FF(CON_result),
 	
 	.PC_select_c(PC_select_wire),
    .MDR_select_c(MDR_select_wire), 
@@ -142,7 +139,6 @@ Control_Unit Control_Unit(
    .LO_select_c(LO_select_wire), 
    .ZHI_select_c(ZHI_select_wire), 
    .ZLO_select_c(ZLO_select_wire), 
-   .IR_select_c(IR_select_wire), 
 	 
    .PC_select_c_write(PC_select_write_wire), 
    .MDR_select_c_write(MDR_select_write_wire), 
@@ -155,6 +151,7 @@ Control_Unit Control_Unit(
    .ZLO_select_c_write(ZLO_select_write_wire), 
    .IR_select_c_write(IR_select_write_wire), 
 	.RY_select_c_write(RY_select_write_wire), 
+	.RB_select_c_write(RB_select_write_wire), 
 	 
    .AND_select_c(AND_select_wire), 
    .OR_select_c(OR_select_wire), 
@@ -180,11 +177,14 @@ Control_Unit Control_Unit(
 	.BAout(BAout_wire),
 	
 	.RAM_write(RAM_write_wire),
-	.RAM_read(RAM_read_wire),
 	.MDR_read(MDR_read_wire),
 	
 	.INCPC_select_c(INCPC_select_wire), 
+	.branch_select_c(branch_select_wire),
+	
+	.ALU_start(ALU_start_wire),
+	.ALU_done(ALU_done_wire),
 	
 	.CON_enable(CON_enable_wire)
 );
-endmodule 
+endmodule

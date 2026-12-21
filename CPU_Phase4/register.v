@@ -8,7 +8,7 @@ module register (
 reg [31:0]q;
 initial q = 32'b0;
 
-always @ (negedge clock) begin
+always @ (posedge clock) begin
 
 	if (clear) begin
 		q <= 32'b0;
