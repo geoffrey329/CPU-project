@@ -1,0 +1,15 @@
+# Quartus
+db/
+incremental_db/
+simulation/
+*.qws
+# ModelSim
+work/
+transcript
+*.wlf
+modelsim.ini
+# Vivado
+vivado_project/
+*.jou
+*.log
+.Xil/

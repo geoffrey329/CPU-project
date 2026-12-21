@@ -1,0 +1,149 @@
+------------------------------------------------------------
+Timing Analyzer Summary
+------------------------------------------------------------
+
+Type  : Slow 1100mV 85C Model Setup 'clk'
+Slack : -180.039
+TNS   : -26844.594
+
+Type  : Slow 1100mV 85C Model Setup 'Control_Unit:Control_Unit|present_state.T2'
+Slack : -4.366
+TNS   : -4.366
+
+Type  : Slow 1100mV 85C Model Setup 'Control_Unit:Control_Unit|present_state.T0'
+Slack : -2.397
+TNS   : -2.397
+
+Type  : Slow 1100mV 85C Model Hold 'clk'
+Slack : 0.200
+TNS   : 0.000
+
+Type  : Slow 1100mV 85C Model Hold 'Control_Unit:Control_Unit|present_state.T2'
+Slack : 0.227
+TNS   : 0.000
+
+Type  : Slow 1100mV 85C Model Hold 'Control_Unit:Control_Unit|present_state.T0'
+Slack : 1.362
+TNS   : 0.000
+
+Type  : Slow 1100mV 85C Model Minimum Pulse Width 'clk'
+Slack : -3.166
+TNS   : -990.894
+
+Type  : Slow 1100mV 85C Model Minimum Pulse Width 'Control_Unit:Control_Unit|present_state.T2'
+Slack : 0.307
+TNS   : 0.000
+
+Type  : Slow 1100mV 85C Model Minimum Pulse Width 'Control_Unit:Control_Unit|present_state.T0'
+Slack : 0.316
+TNS   : 0.000
+
+Type  : Slow 1100mV 0C Model Setup 'clk'
+Slack : -175.786
+TNS   : -26075.515
+
+Type  : Slow 1100mV 0C Model Setup 'Control_Unit:Control_Unit|present_state.T2'
+Slack : -4.375
+TNS   : -4.375
+
+Type  : Slow 1100mV 0C Model Setup 'Control_Unit:Control_Unit|present_state.T0'
+Slack : -2.641
+TNS   : -2.641
+
+Type  : Slow 1100mV 0C Model Hold 'Control_Unit:Control_Unit|present_state.T2'
+Slack : 0.227
+TNS   : 0.000
+
+Type  : Slow 1100mV 0C Model Hold 'clk'
+Slack : 0.291
+TNS   : 0.000
+
+Type  : Slow 1100mV 0C Model Hold 'Control_Unit:Control_Unit|present_state.T0'
+Slack : 1.535
+TNS   : 0.000
+
+Type  : Slow 1100mV 0C Model Minimum Pulse Width 'clk'
+Slack : -3.166
+TNS   : -1022.819
+
+Type  : Slow 1100mV 0C Model Minimum Pulse Width 'Control_Unit:Control_Unit|present_state.T0'
+Slack : 0.297
+TNS   : 0.000
+
+Type  : Slow 1100mV 0C Model Minimum Pulse Width 'Control_Unit:Control_Unit|present_state.T2'
+Slack : 0.345
+TNS   : 0.000
+
+Type  : Fast 1100mV 85C Model Setup 'clk'
+Slack : -93.857
+TNS   : -14454.444
+
+Type  : Fast 1100mV 85C Model Setup 'Control_Unit:Control_Unit|present_state.T2'
+Slack : -1.800
+TNS   : -1.800
+
+Type  : Fast 1100mV 85C Model Setup 'Control_Unit:Control_Unit|present_state.T0'
+Slack : -0.704
+TNS   : -0.704
+
+Type  : Fast 1100mV 85C Model Hold 'clk'
+Slack : 0.139
+TNS   : 0.000
+
+Type  : Fast 1100mV 85C Model Hold 'Control_Unit:Control_Unit|present_state.T2'
+Slack : 0.186
+TNS   : 0.000
+
+Type  : Fast 1100mV 85C Model Hold 'Control_Unit:Control_Unit|present_state.T0'
+Slack : 0.799
+TNS   : 0.000
+
+Type  : Fast 1100mV 85C Model Minimum Pulse Width 'clk'
+Slack : -2.636
+TNS   : -312.216
+
+Type  : Fast 1100mV 85C Model Minimum Pulse Width 'Control_Unit:Control_Unit|present_state.T0'
+Slack : 0.281
+TNS   : 0.000
+
+Type  : Fast 1100mV 85C Model Minimum Pulse Width 'Control_Unit:Control_Unit|present_state.T2'
+Slack : 0.435
+TNS   : 0.000
+
+Type  : Fast 1100mV 0C Model Setup 'clk'
+Slack : -84.151
+TNS   : -12721.192
+
+Type  : Fast 1100mV 0C Model Setup 'Control_Unit:Control_Unit|present_state.T2'
+Slack : -1.668
+TNS   : -1.668
+
+Type  : Fast 1100mV 0C Model Setup 'Control_Unit:Control_Unit|present_state.T0'
+Slack : -0.733
+TNS   : -0.733
+
+Type  : Fast 1100mV 0C Model Hold 'clk'
+Slack : 0.123
+TNS   : 0.000
+
+Type  : Fast 1100mV 0C Model Hold 'Control_Unit:Control_Unit|present_state.T2'
+Slack : 0.175
+TNS   : 0.000
+
+Type  : Fast 1100mV 0C Model Hold 'Control_Unit:Control_Unit|present_state.T0'
+Slack : 0.862
+TNS   : 0.000
+
+Type  : Fast 1100mV 0C Model Minimum Pulse Width 'clk'
+Slack : -2.636
+TNS   : -326.726
+
+Type  : Fast 1100mV 0C Model Minimum Pulse Width 'Control_Unit:Control_Unit|present_state.T0'
+Slack : 0.316
+TNS   : 0.000
+
+Type  : Fast 1100mV 0C Model Minimum Pulse Width 'Control_Unit:Control_Unit|present_state.T2'
+Slack : 0.448
+TNS   : 0.000
+
+------------------------------------------------------------
