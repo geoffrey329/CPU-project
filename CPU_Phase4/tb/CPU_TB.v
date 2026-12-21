@@ -1,7 +1,7 @@
 `timescale 1ns/10ps
 // Self-checking CPU test. A reference model of the instruction set runs in step
 // with the CPU; after every instruction all registers, HI, LO, PC, the output
-// port and memory are compared.
+// port and memory are compared, and the number of steps is checked.
 //   Part 1 runs the Phase 4 program in RAM.v and checks the values it displays.
 //   Part 2 runs random programs starting from random register values.
 module CPU_TB;
@@ -107,8 +107,22 @@ module CPU_TB;
     endtask
 
     // Run one instruction on both sides. An instruction ends when the control
-    // unit is back in T0 (state 0) or halted (state 11).
+    // unit is back in T0 (state 0) or halted.
+    // Clock cycles per instruction: the steps in the ELEC 374 handouts, where given,
+    // plus the cycles mul and div hold T4.
     integer cycles;
+    function integer steps(input [4:0] op);
+        case (op)
+            0: steps = 8;                      // ld
+            16: steps = 7 + 1;                 // mul
+            15: steps = 7 + 33;                // div
+            2, 19: steps = 7;                  // st, br
+            17, 18, 20, 22: steps = 5;         // neg, not, jal, in
+            21, 23, 24, 25, 27: steps = 4;     // jr, out, mflo, mfhi, halt
+            26, 28, 29, 30, 31: steps = 3;     // nop, undefined
+            default: steps = 6;                // ldi, add ... ori
+        endcase
+    endfunction
     task step;
         begin
             model_step;
@@ -120,6 +134,7 @@ module CPU_TB;
             end
             if (cycles == 100) fail("HANG", cycles, 0);
             instructions = instructions + 1;
+            if (cycles + 1 != steps(ir[31:27])) fail("STEP", cycles + 1, steps(ir[31:27]));
             compare;
         end
     endtask
