@@ -26,7 +26,6 @@ input ZHI_select_write,
 input ZLO_select_write,
 input IR_select_write,
 input RY_select_write,
-input RB_select_write,
 
 	//Enable signal to allow data to be written to the Register File (select)
 //input RF_enable,
@@ -58,8 +57,6 @@ output ALU_done,
 
 	//Control of incrementing PC (select)
 input INCPC_select,
-	//Add the immediate to PC when the branch condition is true (select)
-input branch_select,
 
 
 //DATA INPUTS AND OUTPUTS
@@ -71,6 +68,9 @@ output wire [31:0] IO_data_out,
 	//Data from RAM and to MDR (data)
 input [31:0] RAM_data_MDR,
 output wire [31:0] MDR_data_RAM,
+	//What the RAM uses this cycle: the values MAR and MDR are loading
+output wire [8:0] RAM_address,
+output wire [31:0] RAM_data_in,
 
 	//Address for RAM storage (address)
 output wire [8:0] MAR_address, 
@@ -97,7 +97,8 @@ input Rout,
 input BAout,
 
 //Conff
-input CON_enable
+input CON_enable,
+output CON_FF
 );
 
 //INTERNAL WIRES
@@ -119,7 +120,7 @@ wire R8_write, R9_write, R10_write, R11_write, R12_write, R13_write, R14_write, 
 	//WIRES FOR ALU MODULE
 	
 		//Data wires as inputs to ALU (data)
-wire [31:0] RY_ALU_A, Mux_ALU_B, RB_ALU_B;
+wire [31:0] RY_ALU_A, Mux_ALU_B;
 
 		//Data wires as outputs from ALU (data)
 wire [31:0] ALU_C_ZHI, ALU_C_ZLO;
@@ -144,7 +145,6 @@ assign Mux_ALU_B = immediate_select ? immediate_data : bus_out;
 //BAout on R0, send out 0's if R0 is high.
 
 //CONFF
-wire CONFF_result;
 //Control unit
 assign IR_out = IR_bus;
 //MODULES
@@ -161,8 +161,8 @@ clk, clr, BAout, bus_out, R0_write, R1_write, R2_write, R3_write, R4_write, R5_w
 
 Program_Counter PC(
 
-.clock(clk), .clear(clr), .INCPC(INCPC_select), .branch(branch_select & CONFF_result), .PCSel(PC_select_write), 
-.PC_in(bus_out), .immediate(immediate_data), .PC(PC_bus)
+.clock(clk), .clear(clr), .INCPC(INCPC_select), .PCSel(PC_select_write), 
+.PC_in(bus_out), .PC(PC_bus)
 
 );
 
@@ -172,6 +172,8 @@ MDR mdr(
 .BusMuxOut(bus_out), .Mdatain(RAM_data_MDR), .MDR_out(MDR_data_RAM)
 
 );
+//st writes the RAM in the step that loads MDR from the bus
+assign RAM_data_in = bus_out;
 
 MAR MAR(
 
@@ -181,7 +183,8 @@ MAR MAR(
 	.enable(MAR_select_write),
 	
 	.data_in(bus_out),
-	.data_out(MAR_address)
+	.data_out(MAR_address),
+	.next_address(RAM_address)
 
 );
 
@@ -196,7 +199,6 @@ register LO(clk, clr, LO_select_write, bus_out, LO_bus);
 register ZHI(clk, clr, ZHI_select_write, ALU_C_ZHI, ZHI_bus);
 register ZLO(clk, clr, ZLO_select_write, ALU_C_ZLO, ZLO_bus);
 register RY(clk, clr, RY_select_write, bus_out, RY_ALU_A);
-register RB(clk, clr, RB_select_write, Mux_ALU_B, RB_ALU_B);
 register IR(clk, clr, IR_select_write, bus_out, IR_bus);
 
 
@@ -291,7 +293,7 @@ ALU alu_datapath (
 .clk(clk), .clr(clr), .start(ALU_start), .done(ALU_done),
 
 .registerA(RY_ALU_A),
-.registerB(RB_ALU_B),
+.registerB(Mux_ALU_B),
 
 .ALU_instruc({
    NOT_select, NEG_select, ROL_select, ROR_select, SHL_select, SHRA_select, SHR_select, DIV_select, 
@@ -311,7 +313,7 @@ CON_FF_Logic CONFF(
 .bus(bus_out),
 .ir(IR_bus),
 .CONin(CON_enable),
-.Q(CONFF_result)
+.Q(CON_FF)
 );
 endmodule
 

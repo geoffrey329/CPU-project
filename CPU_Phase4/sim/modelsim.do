@@ -13,7 +13,7 @@ if {$tb eq "CPU_TB"} {
     add wave -radix hex IO_data_in IO_data_out
     add wave -radix unsigned uut/Control_Unit/present_state uut/datapath/PC_bus
     add wave -radix hex uut/datapath/IR_bus uut/datapath/bus_out
-    add wave -radix hex uut/datapath/RY_ALU_A uut/datapath/RB_ALU_B uut/datapath/ZHI_bus uut/datapath/ZLO_bus
+    add wave -radix hex uut/datapath/RY_ALU_A uut/datapath/Mux_ALU_B uut/datapath/ZHI_bus uut/datapath/ZLO_bus
     add wave -radix hex uut/MAR_address_wire uut/RAM_data_MDR uut/MDR_d_RAM uut/RAM_write_wire
     for {set i 0} {$i < 16} {incr i} { add wave -radix hex uut/datapath/R${i}_bus }
 }

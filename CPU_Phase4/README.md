@@ -20,19 +20,29 @@ alone. Each prints PASS or FAIL on its last line.
 - Everything is clocked on the rising edge of `clk`. There are no delays, latches
   or falling-edge registers.
 - `reset` and `stop` are active high and must be synchronised to `clk`.
-- The RAM has a registered read, so a fetch or load includes one wait state.
-- The bus and the ALU never share a cycle: operands are held in Y and RB.
+- The RAM is synchronous. It takes its address from the bus in the same cycle MAR
+  loads, and its write data in the cycle MDR loads, so memory adds no wait cycles.
+- One step can cover the bus and the ALU together (T4 of `add`, for example). That
+  path sets the clock speed. Start with 25 MHz on a board.
 
-| Instruction | Cycles |
-| --- | --- |
-| add, sub, logic, shifts, addi, andi, ori, ldi | 8 |
-| neg, not | 7 |
-| ld | 11 |
-| st | 10 |
-| mul | 13 |
-| div | 42 |
-| br, jal, in | 6 |
-| jr, out, mfhi, mflo, nop, halt | 5 |
+## Steps
+
+These follow the ELEC 374 handouts. The handouts leave `st`, `jal`, `in`, `mfhi`,
+`mflo` and `nop` to the designer; those counts match the original control unit.
+
+| Instruction | Steps | Last step |
+| --- | --- | --- |
+| ld | 8 | T7 |
+| st, brzr, brnz, brpl, brmi | 7 | T6 |
+| mul, div | 7 | T6 |
+| add, sub, and, or, shifts, rotates, addi, andi, ori, ldi | 6 | T5 |
+| neg, not, jal, in | 5 | T4 |
+| jr, out, mfhi, mflo, halt | 4 | T3 |
+| nop | 3 | T2 |
+
+Each step is one clock cycle, except that `mul` and `div` hold T4 until the result
+is ready: one extra cycle for `mul` and 33 for `div`. PC + 1 uses its own
+incrementer in T0, which the Phase 1 handout allows.
 
 `mul` and `div` are signed. Division truncates toward zero, and dividing by zero
 gives 0 in both HI and LO.

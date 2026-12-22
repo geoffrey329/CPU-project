@@ -1,34 +1,29 @@
 // Signed 32x32 multiplier: bit-pair recoding, carry-save tree, 64-bit CLA.
-// Pipelined so no clock period has to cover the whole tree. Pulse start with the
-// operands valid; done is high for one cycle, 4 cycles later, with product valid.
+// The tree is split by one set of registers. Pulse start with the operands valid;
+// done is high in the next cycle, with product valid.
 module booth_multiplier (
 	input clk, clr, start,
 	input [31:0] multiplicand,
 	input [31:0] multiplier,
-	output reg [63:0] product,
-	output done
+	output [63:0] product,
+	output reg done
 );
-	// Stage 1: operand registers
-	reg [31:0] m_reg, q_reg;
-	reg [3:0] valid;
-	initial valid = 4'b0;
-	always @(posedge clk) begin
-		valid <= clr ? 4'b0 : {valid[2:0], start};
-		if (start) begin
-			m_reg <= multiplicand;
-			q_reg <= multiplier;
-		end
-	end
-	assign done = valid[3];
+	initial done = 1'b0;
+	always @(posedge clk) done <= start & ~clr;
+
+	// Hold the inputs at zero unless starting, so bus traffic does not ripple
+	// through the tree on every cycle.
+	wire [31:0] m_in = multiplicand & {32{start}};
+	wire [31:0] q_in = multiplier & {32{start}};
 
 	// Partial product i is worth 4^i, so it is shifted left by 2*i.
-	wire [32:0] q_ext = {q_reg, 1'b0};
+	wire [32:0] q_ext = {q_in, 1'b0};
 	wire [63:0] pp [0:15];
 	genvar i;
 	generate
 		for (i = 0; i < 16; i = i + 1) begin: partial_products
 			wire [33:0] raw;
-			bit_pair_recoding recode (q_ext[2*i +: 3], m_reg, raw);
+			bit_pair_recoding recode (q_ext[2*i +: 3], m_in, raw);
 			assign pp[i] = {{30{raw[33]}}, raw} << (2*i);
 		end
 	endgenerate
@@ -57,7 +52,7 @@ module booth_multiplier (
 	wire [63:0] s2_1, c2_1;
 	carry_save_adder #(64) CSA_2_1 (c1_1, s1_2, c1_2, s2_1, c2_1);
 
-	// Stage 2: registers halfway down the tree
+	// Registers halfway down the tree
 	reg [63:0] r0, r1, r2, r3, r4, r5;
 	always @(posedge clk) begin
 		r0 <= s2_0;
@@ -80,17 +75,7 @@ module booth_multiplier (
 	wire [63:0] s5_0, c5_0;
 	carry_save_adder #(64) CSA_5_0 (s4_0, c4_0, c3_1, s5_0, c5_0);
 
-	// Stage 3: registers before the final carry-propagating addition
-	reg [63:0] sum_reg, carry_reg;
-	always @(posedge clk) begin
-		sum_reg <= s5_0;
-		carry_reg <= c5_0;
-	end
-	wire [63:0] final_sum;
 	CLA #(.WIDTH(64)) final_adder (
-		.registerA(sum_reg), .registerB(carry_reg), .carryIn(1'b0), .result(final_sum), .carry_out()
+		.registerA(s5_0), .registerB(c5_0), .carryIn(1'b0), .result(product), .carry_out()
 	);
-
-	// Stage 4: result register
-	always @(posedge clk) product <= final_sum;
 endmodule

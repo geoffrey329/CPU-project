@@ -3,23 +3,31 @@
 // and the instruction, so there are no latches and no delays. Everything in the
 // CPU is clocked on the same rising edge.
 //
-// The RAM is synchronous: MAR loads at the end of one cycle, the RAM reads during
-// the next (T0W, T5W), and MDR loads at the end of the one after that.
+// The steps T0 to T7 are those in the ELEC 374 handouts. The one liberty, which the
+// handout allows, is a separate PC incrementer: PC + 1 happens in T0, not through Z.
 //
-// The ALU works from registers: Y holds operand A and RB operand B, and T4E is the
-// cycle the ALU gets to itself. The bus and the ALU are never in one timing path.
+// This works with a synchronous RAM because the RAM takes its address (and, for st,
+// its data) from the bus in the same cycle MAR (and MDR) load, so read data is ready
+// in the very next step. mul and div hold T4 until their result is ready: one extra
+// cycle for mul and 33 for div.
 module Control_Unit (
 	//External inputs
 	input clock, reset, stop,
 
 	//From instruction register
 	input [31:0] IR,
+	//Opcode in MDR, one step before it reaches IR
+	input [4:0] fetched_op,
 
 	//High in the cycle a MUL or DIV result is ready
 	input ALU_done,
 
+	//Branch condition, stored in T3
+	input CON_FF,
+
 	//External outputs
-	output clear, Run,
+	output clear,
+	output reg Run,
 
 	//Datapath registers on to the bus
 	output reg PC_select_c, MDR_select_c, InPort_select_c, HI_select_c,
@@ -31,7 +39,7 @@ module Control_Unit (
 	//In conditions for registers
 	output reg PC_select_c_write, MDR_select_c_write, MAR_select_c_write, InPort_select_c_write,
 	output reg OutPort_select_c_write, HI_select_c_write, LO_select_c_write, ZHI_select_c_write,
-	output reg ZLO_select_c_write, IR_select_c_write, RY_select_c_write, RB_select_c_write,
+	output reg ZLO_select_c_write, IR_select_c_write, RY_select_c_write,
 
 	//ALU operations
 	output AND_select_c, OR_select_c, ADD_select_c, SUB_select_c, MUL_select_c, DIV_select_c,
@@ -43,7 +51,7 @@ module Control_Unit (
 	output reg RAM_write, MDR_read,
 
 	//Program counter
-	output reg INCPC_select_c, branch_select_c,
+	output reg INCPC_select_c,
 
 	//CON_FF
 	output reg CON_enable
@@ -55,22 +63,35 @@ localparam AND  = 5'b00101, OR   = 5'b00110, ROR  = 5'b00111, ROL  = 5'b01000, S
 localparam SHRA = 5'b01010, SHL  = 5'b01011, ADDI = 5'b01100, ANDI = 5'b01101, ORI  = 5'b01110;
 localparam DIV  = 5'b01111, MUL  = 5'b10000, NEG  = 5'b10001, NOT  = 5'b10010, BR   = 5'b10011;
 localparam JAL  = 5'b10100, JR   = 5'b10101, IN   = 5'b10110, OUT  = 5'b10111, MFLO = 5'b11000;
-localparam MFHI = 5'b11001, HALT = 5'b11011; //nop is 5'b11010; undefined opcodes also do nothing
+localparam MFHI = 5'b11001, NOP  = 5'b11010, HALT = 5'b11011;
+//Undefined opcodes (above HALT) do nothing, like nop.
 
-//States
-localparam T0 = 4'd0, T0W = 4'd1, T1 = 4'd2, T2 = 4'd3, T3 = 4'd4, T4 = 4'd5, T4E = 4'd6;
-localparam T5 = 4'd7, T5W = 4'd8, T6 = 4'd9, T7 = 4'd10, HALTED = 4'd11, T4W = 4'd12;
+//The same steps as the original design
+localparam T0 = 3'd0, T1 = 3'd1, T2 = 3'd2, T3 = 3'd3, T4 = 3'd4, T5 = 3'd5, T6 = 3'd6, T7 = 3'd7;
 
-reg [3:0] present_state, next_state;
-initial present_state = T0;
+reg [2:0] present_state, next_state;
+reg alu_busy; //high while T4 waits for mul or div
+reg halt; //set by the halt instruction, or by stop between instructions
+initial begin
+	present_state = T0;
+	Run = 1'b1;
+	alu_busy = 1'b0;
+end
 
 always @(posedge clock) begin
-	if (reset) present_state <= T0;
-	else present_state <= next_state;
+	if (reset) begin
+		present_state <= T0;
+		Run <= 1'b1;
+		alu_busy <= 1'b0;
+	end
+	else begin
+		alu_busy <= ALU_start | (alu_busy & ~ALU_done);
+		present_state <= next_state;
+		if (halt) Run <= 1'b0;
+	end
 end
 
 assign clear = reset;
-assign Run = (present_state != HALTED);
 
 wire [4:0] op = IR[31:27];
 
@@ -103,23 +124,24 @@ always @(*) begin
 	{Gra, Grb, Grc, Rin, Rout, BAout} = 6'b0;
 	{PC_select_c_write, MDR_select_c_write, MAR_select_c_write, InPort_select_c_write} = 4'b0;
 	{OutPort_select_c_write, HI_select_c_write, LO_select_c_write, ZHI_select_c_write} = 4'b0;
-	{ZLO_select_c_write, IR_select_c_write, RY_select_c_write, RB_select_c_write} = 4'b0;
+	{ZLO_select_c_write, IR_select_c_write, RY_select_c_write} = 3'b0;
 	{alu_enable, immediate_select_c, ALU_start} = 3'b0;
-	{RAM_write, MDR_read, INCPC_select_c, branch_select_c, CON_enable} = 5'b0;
+	{RAM_write, MDR_read, INCPC_select_c, CON_enable} = 4'b0;
+	halt = 1'b0;
 	next_state = T0; //the last step of every instruction returns to fetch
 
 	case (present_state)
 		//Instruction fetch
-		T0: begin //PC -> MAR, PC + 1. stop takes effect here, between instructions.
-			if (stop) next_state = HALTED;
-			else begin
+		T0: if (stop) halt = Run;
+		    else if (Run) begin //PC -> MAR and RAM address, PC + 1
 				PC_select_c = 1; MAR_select_c_write = 1; INCPC_select_c = 1;
-				next_state = T0W;
+				next_state = T1;
 			end
-		end
-		T0W: next_state = T1;
 		T1: begin MDR_read = 1; MDR_select_c_write = 1; next_state = T2; end
-		T2: begin MDR_select_c = 1; IR_select_c_write = 1; next_state = T3; end
+		T2: begin //MDR -> IR. nop ends here, so look at the opcode as it arrives.
+			MDR_select_c = 1; IR_select_c_write = 1;
+			next_state = (fetched_op > HALT || fetched_op == NOP) ? T0 : T3;
+		end
 
 		//T3 up to possibly T7 are different for each instruction.
 		T3: case (op)
@@ -133,7 +155,7 @@ always @(*) begin
 				Gra = 1; Rout = 1; RY_select_c_write = 1; next_state = T4;
 			end
 			NEG, NOT: begin //these need only one operand
-				Grb = 1; Rout = 1; RB_select_c_write = 1; next_state = T4E;
+				Grb = 1; Rout = 1; alu_enable = 1; ZLO_select_c_write = 1; next_state = T4;
 			end
 			BR:  begin Gra = 1; Rout = 1; CON_enable = 1; next_state = T4; end
 			JAL: begin PC_select_c = 1; Grb = 1; Rin = 1; next_state = T4; end //the link register is Rb
@@ -142,58 +164,46 @@ always @(*) begin
 			OUT: begin Gra = 1; Rout = 1; OutPort_select_c_write = 1; end
 			MFLO: begin LO_select_c = 1; Gra = 1; Rin = 1; end
 			MFHI: begin HI_select_c = 1; Gra = 1; Rin = 1; end
-			HALT: next_state = HALTED;
-			default: ;
+			default: halt = 1'b1; //HALT
 		endcase
 
 		T4: case (op)
 			LD, LDI, ST, ADDI, ANDI, ORI: begin
-				immediate_select_c = 1; RB_select_c_write = 1; next_state = T4E;
+				immediate_select_c = 1; alu_enable = 1; ZLO_select_c_write = 1; next_state = T5;
 			end
 			ADD, SUB, AND, OR, ROR, ROL, SHR, SHRA, SHL: begin
-				Grc = 1; Rout = 1; RB_select_c_write = 1; next_state = T4E;
+				Grc = 1; Rout = 1; alu_enable = 1; ZLO_select_c_write = 1; next_state = T5;
 			end
-			MUL, DIV: begin
-				Grb = 1; Rout = 1; RB_select_c_write = 1; next_state = T4E;
+			MUL, DIV: begin //start in the first cycle, then hold T4 until the result goes into Z
+				Grb = 1; Rout = 1; alu_enable = 1;
+				ALU_start = ~alu_busy;
+				ZLO_select_c_write = ALU_done; ZHI_select_c_write = ALU_done;
+				next_state = ALU_done ? T5 : T4;
 			end
-			BR:  branch_select_c = 1; //taken only if CON_FF is set
+			BR:  begin PC_select_c = 1; RY_select_c_write = 1; next_state = T5; end
 			JAL: begin Gra = 1; Rout = 1; PC_select_c_write = 1; end
 			IN:  begin InPort_select_c = 1; Gra = 1; Rin = 1; end
-			default: ;
+			default: begin ZLO_select_c = 1; Gra = 1; Rin = 1; end //NEG, NOT
 		endcase
 
-		T4E: begin
-			alu_enable = 1;
-			if (op == MUL || op == DIV) begin ALU_start = 1; next_state = T4W; end
-			else begin ZLO_select_c_write = 1; next_state = T5; end
-		end
-
-		T4W: begin //wait for the multiplier or divider
-			alu_enable = 1;
-			ZLO_select_c_write = ALU_done; ZHI_select_c_write = ALU_done;
-			next_state = ALU_done ? T5 : T4W;
-		end
-
 		T5: case (op)
-			LD:  begin ZLO_select_c = 1; MAR_select_c_write = 1; next_state = T5W; end
+			LD:  begin ZLO_select_c = 1; MAR_select_c_write = 1; next_state = T6; end
 			ST:  begin ZLO_select_c = 1; MAR_select_c_write = 1; next_state = T6; end
 			MUL, DIV: begin ZLO_select_c = 1; LO_select_c_write = 1; next_state = T6; end
+			BR:  begin //PC already points at the next instruction, so this is PC + 1 + C
+				immediate_select_c = 1; alu_enable = 1; ZLO_select_c_write = 1; next_state = T6;
+			end
 			default: begin ZLO_select_c = 1; Gra = 1; Rin = 1; end
 		endcase
 
-		T5W: next_state = T6;
-
 		T6: case (op)
 			LD:  begin MDR_read = 1; MDR_select_c_write = 1; next_state = T7; end
-			ST:  begin Gra = 1; Rout = 1; MDR_select_c_write = 1; next_state = T7; end
+			ST:  begin Gra = 1; Rout = 1; MDR_select_c_write = 1; RAM_write = 1; end
+			BR:  begin ZLO_select_c = 1; PC_select_c_write = CON_FF; end
 			default: begin ZHI_select_c = 1; HI_select_c_write = 1; end //MUL, DIV
 		endcase
 
-		T7: if (op == ST) RAM_write = 1;
-		    else begin MDR_select_c = 1; Gra = 1; Rin = 1; end //LD
-
-		HALTED: next_state = HALTED;
-		default: ;
+		T7: begin MDR_select_c = 1; Gra = 1; Rin = 1; end //LD
 	endcase
 end
 endmodule

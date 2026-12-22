@@ -1,10 +1,13 @@
 module MAR(
 	input clk, clr, enable,
 	input [31:0] data_in,
-	output reg [8:0] data_out
+	output reg [8:0] data_out,
+	output [8:0] next_address //for the RAM, which registers its own address
 );
  
  
+assign next_address = enable ? data_in[8:0] : data_out;
+
 always @ (posedge clk) begin
  
 	if(clr)begin
